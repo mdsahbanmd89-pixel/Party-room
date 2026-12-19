@@ -1,0 +1,9 @@
+{
+  "name": "पार्टी रूम",
+  "short_name": "पार्टी",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1e1033",
+  "theme_color": "#4a1d96",
+  "icons": []
+}
