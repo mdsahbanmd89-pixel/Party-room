@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#4a1d96">
+<link rel="manifest" href="manifest.json">
+<title>पार्टी रूम</title>
+<style>
+  body { margin:0; font-family:sans-serif; background:#1e1033; color:#fff; }
+  .box { padding:16px; }
+  input, button { padding:12px; margin:4px 0; border-radius:8px; border:0; font-size:16px; }
+  input { width:100%; box-sizing:border-box; }
+  button { background:#7c3aed; color:#fff; width:100%; }
+  #seats { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .seat { background:#3b2160; border-radius:50%; aspect-ratio:1; display:flex;
+          align-items:center; justify-content:center; font-size:11px; text-align:center; }
+  #chat { height:160px; overflow:auto; background:#2a1648; padding:8px; border-radius:8px; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<div class="box" id="loginView">
+  <h2>पार्टी रूम</h2>
+  <input id="nameIn" placeholder="अपना नाम">
+  <button onclick="login()">अंदर आओ</button>
+</div>
+
+<div class="box hide" id="homeView">
+  <h3>सिक्के: <span id="coins">0</span></h3>
+  <input id="roomName" placeholder="रूम का नाम">
+  <button onclick="makeRoom()">रूम बनाओ (200 सिक्के)</button>
+  <input id="roomIdIn" placeholder="रूम आईडी डालो">
+  <button onclick="joinRoom()">रूम में जाओ</button>
+  <div id="adminBox" class="hide">
+    <h4>एडमिन पैनल</h4>
+    <button onclick="socket.emit('adminUnlimited')">अनलिमिटेड सिक्के</button>
+  </div>
+</div>
+
+<div class="box hide" id="roomView">
+  <h3 id="roomTitle"></h3>
+  <div id="seats"></div>
+  <button id="micBtn" onclick="toggleMic()">माइक चालू करो</button>
+  <div id="chat"></div>
+  <input id="msgIn" placeholder="मैसेज लिखो">
+  <button onclick="sendMsg()">भेजो</button>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const socket = io();
+  let myId = localStorage.getItem('uid');
+  if (!myId) { myId = 'u' + Math.random().toString(36).slice(2, 10); localStorage.setItem('uid', myId); }
+  let currentRoom = null;
+  let micOn = false;
+
+  function show(id) {
+    ['loginView','homeView','roomView'].forEach(v => document.getElementById(v).classList.add('hide'));
+    document.getElementById(id).classList.remove('hide');
+  }
+  function login() {
+    const name = document.getElementById('nameIn').value || 'खिलाड़ी';
+    socket.emit('login', { userId: myId, name });
+  }
+  socket.on('loggedIn', (d) => {
+    document.getElementById('coins').textContent = d.coins;
+    if (d.isAdmin) document.getElementById('adminBox').classList.remove('hide');
+    show('homeView');
+  });
+  socket.on('coins', (c) => document.getElementById('coins').textContent = c);
+  socket.on('errorMsg', (m) => alert(m));
+
+  function makeRoom() {
+    socket.emit('createRoom', { name: document.getElementById('roomName').value || 'मेरा रूम' });
+  }
+  socket.on('roomCreated', (d) => {
+    document.getElementById('coins').textContent = d.coins;
+    enterRoom(d.roomId);
+  });
+  function joinRoom() { enterRoom(document.getElementById('roomIdIn').value.trim()); }
+  function enterRoom(id) {
+    currentRoom = id;
+    socket.emit('joinRoom', { roomId: id });
+    document.getElementById('roomTitle').textContent = 'रूम आईडी: ' + id;
+    show('roomView');
+  }
+  socket.on('seats', (s) => {
+    const el = document.getElementById('seats');
+    el.innerHTML = '';
+    Object.values(s).forEach(n => {
+      const d = document.createElement('div');
+      d.className = 'seat';
+      d.textContent = n;
+      el.appendChild(d);
+    });
+  });
+  function sendMsg() {
+    const t = document.getElementById('msgIn').value;
+    if (!t) return;
+    socket.emit('chat', { roomId: currentRoom, text: t });
+    document.getElementById('msgIn').value = '';
+  }
+  socket.on('chat', (m) => {
+    const c = document.getElementById('chat');
+    c.innerHTML += '<div><b>' + m.from.replace(/</g,'&lt;') + ':</b> ' + m.text.replace(/</g,'&lt;') + '</div>';
+    c.scrollTop = c.scrollHeight;
+  });
+  socket.on('roomClosed', () => { alert('रूम बंद हो गया'); show('homeView'); });
+
+  // माइक की इजाज़त, असली वॉइस अगले भाग में जुड़ेगी
+  async function toggleMic() {
+    if (!micOn) {
+      try { await navigator.mediaDevices.getUserMedia({ audio: true }); micOn = true; }
+      catch (e) { alert('माइक की इजाज़त नहीं मिली'); return; }
+    } else { micOn = false; }
+    document.getElementById('micBtn').textContent = micOn ? 'माइक बंद करो' : 'माइक चालू करो';
+  }
+</script>
+</body>
+</html>
